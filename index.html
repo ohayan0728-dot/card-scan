@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="仕入れ値スキャン">
+<meta name="theme-color" content="#07090d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>仕入れ値スキャン</title>
+<style>
+  :root { --bg:#07090d; --panel:rgba(14,17,24,.94); --line:rgba(255,255,255,.08); --txt:#f2f4f8; --sub:#8b93a3;
+          --accent:#ffd34d; --ok:#43d17a; --warn:#ff8a4c; --safe-b:env(safe-area-inset-bottom); --safe-t:env(safe-area-inset-top); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); overflow:hidden;
+              font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  #cam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+  #shade { position:fixed; inset:0; pointer-events:none; }
+  #guide { position:fixed; left:50%; top:calc(var(--safe-t) + 54px); transform:translateX(-50%);
+           width:min(64vw,40vh); aspect-ratio:0.62; border-radius:14px; pointer-events:none;
+           box-shadow:0 0 0 200vmax rgba(0,0,0,.42); transition:border-color .2s; border:2px solid rgba(255,255,255,.55); }
+  #guide.busy { border-color:var(--accent); animation:pulse 1s ease-in-out infinite; }
+  #guide.hit { border-color:var(--ok); }
+  @keyframes pulse { 50% { border-color:rgba(255,211,77,.35); } }
+  #top { position:fixed; top:calc(var(--safe-t) + 12px); left:16px; right:16px; display:flex; align-items:center; gap:8px; }
+  #status { flex:1; font-size:14px; font-weight:600; text-shadow:0 1px 3px #000; }
+  .btn { background:rgba(20,24,32,.75); border:1px solid var(--line); color:var(--txt); border-radius:999px;
+         padding:8px 12px; font-size:13px; font-weight:600; backdrop-filter:blur(8px); }
+  #sheet { position:fixed; left:0; right:0; bottom:0; padding:14px 16px calc(14px + var(--safe-b));
+           background:var(--panel); border-top:1px solid var(--line); border-radius:20px 20px 0 0;
+           backdrop-filter:blur(14px); max-height:52vh; overflow-y:auto; transition:opacity .2s; }
+  #sheet.dim { opacity:.55; }
+  .hint { color:var(--sub); font-size:14px; text-align:center; padding:10px 0 4px; line-height:1.6; }
+  .card { display:flex; gap:12px; align-items:flex-start; }
+  .card img { width:64px; height:88px; object-fit:contain; border-radius:6px; background:#11151d; flex:none; }
+  .card .noimg { width:64px; height:88px; border-radius:6px; background:#11151d; flex:none; }
+  .meta { flex:1; min-width:0; }
+  .name { font-size:16px; font-weight:700; line-height:1.3; word-break:break-all; }
+  .sub { color:var(--sub); font-size:12px; margin-top:2px; }
+  .price-label { color:var(--sub); font-size:12px; margin-top:10px; }
+  .price { font-size:40px; font-weight:800; letter-spacing:-.5px; color:var(--accent); line-height:1.1;
+           font-variant-numeric:tabular-nums; }
+  .price.none { font-size:20px; color:var(--sub); }
+  .detail { font-size:13px; color:#d6dae3; margin-top:4px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .cell { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .cell .k { color:var(--sub); font-size:11px; }
+  .cell .v { font-size:16px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .plus { color:var(--ok); } .minus { color:var(--warn); }
+  .soldout { color:var(--warn); }
+  .badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px;
+           background:rgba(255,138,76,.15); color:var(--warn); margin-bottom:8px; }
+  .others { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+  .other { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .other:last-child { border-bottom:0; }
+  .other img, .other .noimg { width:34px; height:46px; object-fit:contain; border-radius:4px; background:#11151d; flex:none; }
+  .other .n { flex:1; font-size:13px; font-weight:600; min-width:0; word-break:break-all; }
+  .other .p { font-size:16px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; }
+  .read { color:var(--sub); font-size:11px; margin-top:12px; text-align:center; }
+  #login { position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; justify-content:center;
+           padding:32px; gap:14px; }
+  #login h1 { font-size:22px; margin:0; }
+  #login p { color:var(--sub); font-size:14px; margin:0; line-height:1.6; }
+  #login input { font-size:17px; padding:14px; border-radius:12px; border:1px solid var(--line); background:#11151d; color:var(--txt); }
+  #login button { font-size:17px; font-weight:700; padding:14px; border-radius:12px; border:0; background:var(--accent); color:#111; }
+  #err { color:var(--warn); font-size:13px; min-height:1em; }
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="guide"></div>
+<div id="top">
+  <div id="status">カメラを準備中…</div>
+  <button class="btn" id="torch" hidden>ライト</button>
+  <button class="btn" id="again">読み直す</button>
+</div>
+<div id="sheet"><div class="hint">枠の中にPSAのケースを入れて、少し止めてください。<br>ラベルの番号と名前が読めれば自動で出ます。</div></div>
+
+<div id="login">
+  <h1>仕入れ値スキャン</h1>
+  <p>最初の1回だけ、合言葉を入れてください。</p>
+  <input id="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉">
+  <button id="save">はじめる</button>
+  <div id="err"></div>
+</div>
+
+<script>
+// 読み取りはスプシの Apps Script（gas/pokeca_shiire/Scan.js）。合言葉はリポジトリに置かず、端末に覚えさせる
+const API = 'https://script.google.com/macros/s/AKfycbx-AplKuckWj48KJkroZ8kdz6TkoexQxEv5JgiBm-QTaO5K4mvRoaQQZ_ksWeWFVIZU/exec';
+const $ = id => document.getElementById(id);
+const video = $('cam'), guide = $('guide'), sheet = $('sheet'), statusEl = $('status');
+
+// 動きの見張り：小さく縮めた白黒の絵を前の絵と比べる
+const SW = 40, SH = 64;                 // 見張り用の大きさ（枠と同じ縦長）
+const STILL = 7, CHANGED = 16;          // 止まった／前に読んだ絵から変わった、のしきい値（0〜255の平均差）
+const STILL_TICKS = 3, TICK_MS = 220;   // 約0.7秒止まったら読む
+const SEND_LONG = 1100;                 // 送る画像の長い辺
+
+let token = localStorage.getItem('scanToken') || '';
+let busy = false, prev = null, lastSent = null, stillCount = 0, track = null, torchOn = false, wake = null;
+const small = document.createElement('canvas'); small.width = SW; small.height = SH;
+const sctx = small.getContext('2d', { willReadFrequently: true });
+
+function fromUrl() {
+  const m = (location.hash + '&' + location.search).match(/[#?&]t=([^&]+)/);
+  if (m) { token = decodeURIComponent(m[1]); localStorage.setItem('scanToken', token); history.replaceState(null, '', location.pathname); }
+}
+
+async function ping(t) {
+  const r = await post({ token: t, action: 'ping' });
+  return r.ok;
+}
+
+async function post(body) {
+  // text/plain にしておくと事前確認（CORS）が飛ばない。Apps Script はそのまま JSON を読む
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  return r.json();
+}
+
+function setStatus(s) { statusEl.textContent = s; }
+
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    track = stream.getVideoTracks()[0];
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.torch) $('torch').hidden = false;
+      if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    } catch (e) {}
+    setStatus('枠にカードを入れてください');
+    keepAwake();
+    setInterval(tick, TICK_MS);
+  } catch (e) {
+    setStatus('カメラが使えません');
+    sheet.innerHTML = '<div class="hint">カメラの許可が必要です。<br>設定 → Safari（またはChrome）→ カメラ を「許可」にして開き直してください。</div>';
+  }
+}
+
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+// 画面上の枠が映像のどこに当たるか（object-fit: cover の分を戻す）
+function guideRect(margin) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const W = innerWidth, H = innerHeight, s = Math.max(W / vw, H / vh);
+  const ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+  const g = guide.getBoundingClientRect();
+  const mx = g.width * margin, my = g.height * margin;
+  let x = (g.left - mx - ox) / s, y = (g.top - my - oy) / s, w = (g.width + 2 * mx) / s, h = (g.height + 2 * my) / s;
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+  return { x, y, w, h };
+}
+
+function sample() {
+  const r = guideRect(0);
+  sctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, SW, SH);
+  const d = sctx.getImageData(0, 0, SW, SH).data, g = new Uint8Array(SW * SH);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+  return g;
+}
+function diff(a, b) {
+  if (!a || !b) return 255;
+  let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+  return s / a.length;
+}
+
+function tick() {
+  if (!video.videoWidth || busy || document.hidden) return;
+  const cur = sample();
+  const moving = diff(cur, prev);
+  prev = cur;
+  stillCount = moving < STILL ? stillCount + 1 : 0;
+  if (stillCount >= STILL_TICKS && diff(cur, lastSent) > CHANGED) scan(cur);
+}
+
+async function scan(cur) {
+  busy = true; lastSent = cur; stillCount = 0;
+  guide.className = 'busy'; sheet.classList.add('dim'); setStatus('読み取り中…');
+  try {
+    const r = guideRect(0.08), k = Math.min(1, SEND_LONG / Math.max(r.w, r.h));
+    const c = document.createElement('canvas'); c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+    c.getContext('2d').drawImage(video, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const res = await post({ token, image: b64 });
+    if (!res.ok) {
+      if (/合言葉/.test(res.error || '')) { localStorage.removeItem('scanToken'); showLogin('合言葉が変わりました。入れ直してください'); return; }
+      const err = new Error(res.error || '読み取りに失敗しました'); err.server = true; throw err;
+    }
+    render(res);
+  } catch (e) {
+    setStatus(e && e.server ? e.message : 'つながりません。もう一度かざしてください');
+    lastSent = null;
+  } finally {
+    busy = false; sheet.classList.remove('dim');
+    if (guide.className === 'busy') guide.className = '';
+  }
+}
+
+const yen = s => String(s || '').trim();
+const num = s => { const n = parseInt(String(s || '').replace(/[^\d-]/g, ''), 10); return isNaN(n) ? null : n; };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const img = (u, cls) => u ? `<img src="${esc(u)}" alt="" loading="lazy"${cls ? ` class="${cls}"` : ''}>` : '<div class="noimg"></div>';
+
+function render(res) {
+  const rd = res.read || {};
+  const readLine = [rd.psa_number, rd.name || rd.product, rd.tag_number].filter(Boolean).join(' ');
+  if (!res.found) {
+    setStatus('カードが読めません。ラベルを枠に入れて止めてください');
+    guide.className = '';
+    return;
+  }
+  const list = res.candidates || [];
+  if (!list.length) {
+    setStatus('在庫に見つかりません');
+    guide.className = '';
+    sheet.innerHTML = `<div class="hint">在庫タブにこのカードがありません。<br>（売り切れで消えた／まだ仕入れに入っていない）</div>
+      <div class="read">読んだ内容：${esc(readLine)}</div>`;
+    navigator.vibrate && navigator.vibrate([40, 60, 40]);
+    return;
+  }
+  guide.className = 'hit';
+  navigator.vibrate && navigator.vibrate(60);
+  const c = list[0], avg = num(c.avg), mkt = num(c.snkr), left = num(c.left);
+  const gap = avg != null && mkt != null ? mkt - avg : null;
+  setStatus(res.sure ? '在庫にありました' : '候補が複数あります。名前を確かめてください');
+  let h = res.sure ? '' : '<div class="badge">候補 ' + list.length + ' 件・いちばん近いもの</div>';
+  h += `<div class="card">${img(c.img)}<div class="meta">
+      <div class="name">${esc(c.name)}</div>
+      <div class="sub">${esc(c.num)}${c.no ? '・' + esc(c.no) : ''}</div>
+      <div class="price-label">仕入れ値（平均）</div>
+      <div class="price${avg == null ? ' none' : ''}">${avg == null ? '値段の記録なし' : esc(yen(c.avg))}</div>
+      ${c.detail ? `<div class="detail">残っている分：${esc(c.detail)}</div>` : ''}
+    </div></div>
+    <div class="grid">
+      <div class="cell"><div class="k">在庫</div><div class="v${left ? '' : ' soldout'}">${left ? left + ' 枚' : '0 枚'}</div></div>
+      <div class="cell"><div class="k">スニダン相場</div><div class="v">${mkt == null ? '—' : esc(yen(c.snkr))}</div></div>
+      <div class="cell"><div class="k">相場との差</div><div class="v ${gap == null ? '' : gap >= 0 ? 'plus' : 'minus'}">${
+        gap == null ? '—' : (gap >= 0 ? '+' : '−') + '¥' + Math.abs(gap).toLocaleString()}</div></div>
+    </div>`;
+  if (list.length > 1) {
+    h += '<div class="others">' + list.slice(1).map(o => `<div class="other">${img(o.img)}
+        <div class="n">${esc(o.name)}<div class="sub">${esc(o.num)}${o.no ? '・' + esc(o.no) : ''}・在庫 ${num(o.left) || 0} 枚</div></div>
+        <div class="p">${num(o.avg) == null ? '—' : esc(yen(o.avg))}</div></div>`).join('') + '</div>';
+  }
+  h += `<div class="read">読んだ内容：${esc(readLine)}</div>`;
+  sheet.innerHTML = h;
+}
+
+$('again').onclick = () => { lastSent = null; stillCount = STILL_TICKS; if (!busy && video.videoWidth) scan(sample()); };
+$('torch').onclick = async () => {
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) {}
+  $('torch').style.background = torchOn ? 'rgba(255,211,77,.35)' : '';
+};
+
+function showLogin(msg) {
+  $('login').style.display = 'flex'; $('err').textContent = msg || '';
+}
+$('save').onclick = async () => {
+  const t = $('tok').value.trim();
+  if (!t) return;
+  $('err').textContent = '確認中…';
+  try {
+    if (await ping(t)) { token = t; localStorage.setItem('scanToken', t); $('login').style.display = 'none'; startCamera(); }
+    else $('err').textContent = '合言葉が違います';
+  } catch (e) { $('err').textContent = 'つながりません。電波を確かめてください'; }
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+fromUrl();
+if (token) startCamera(); else showLogin();
+</script>
+</body>
+</html>
