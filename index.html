@@ -66,6 +66,11 @@
   #login input { font-size:17px; padding:14px; border-radius:12px; border:1px solid var(--line); background:#11151d; color:var(--txt); }
   #login button { font-size:17px; font-weight:700; padding:14px; border-radius:12px; border:0; background:var(--accent); color:#111; }
   #err { color:var(--warn); font-size:13px; min-height:1em; }
+  #shoot { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--sheet-h, 120px) + 14px);
+           width:76px; height:76px; border-radius:50%; border:4px solid rgba(255,255,255,.9); background:var(--accent);
+           color:#111; font-size:13px; font-weight:800; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  #shoot:active { transform:translateX(-50%) scale(.92); }
+  #shoot:disabled { opacity:.5; }
 </style>
 </head>
 <body>
@@ -74,9 +79,10 @@
 <div id="top">
   <div id="status">カメラを準備中…</div>
   <button class="btn" id="torch" hidden>ライト</button>
-  <button class="btn" id="again">読み直す</button>
+  <button class="btn" id="again" hidden>読み直す</button>
 </div>
-<div id="sheet"><div class="hint">枠の中にPSAのケースを入れて、少し止めてください。<br>ラベルの番号と名前が読めれば自動で出ます。</div></div>
+<button id="shoot">読み取る</button>
+<div id="sheet"><div class="hint">枠の中にPSAのケースを入れて「読み取る」を押してください。<br>少し止めておけば、押さなくても自動で読みます。</div></div>
 
 <div id="login">
   <h1>仕入れ値スキャン</h1>
@@ -94,7 +100,7 @@ const video = $('cam'), guide = $('guide'), sheet = $('sheet'), statusEl = $('st
 
 // 動きの見張り：小さく縮めた白黒の絵を前の絵と比べる
 const SW = 40, SH = 64;                 // 見張り用の大きさ（枠と同じ縦長）
-const STILL = 7, CHANGED = 16;          // 止まった／前に読んだ絵から変わった、のしきい値（0〜255の平均差）
+const STILL = 12, CHANGED = 16;   // 12：手持ちの手ぶれでも「止まった」と見る（7だと読み始めないことがあった）          // 止まった／前に読んだ絵から変わった、のしきい値（0〜255の平均差）
 const STILL_TICKS = 2, TICK_MS = 150;   // 約0.3秒止まったら読む
 const SEND_LONG = 1000;                 // 送る画像の長い辺（800だとラベルの読み間違いが増えた。1000で10枚中10枚）
 
@@ -187,7 +193,7 @@ function tick() {
 }
 
 async function scan(cur) {
-  busy = true; lastSent = cur; stillCount = 0;
+  busy = true; lastSent = cur; stillCount = 0; $('shoot').disabled = true;
   guide.className = 'busy'; sheet.classList.add('dim'); setStatus('読み取り中…');
   try {
     const r = guideRect(0.08), k = Math.min(1, SEND_LONG / Math.max(r.w, r.h));
@@ -204,7 +210,7 @@ async function scan(cur) {
     setStatus(e && e.server ? e.message : 'つながりません。もう一度かざしてください');
     lastSent = null;
   } finally {
-    busy = false; sheet.classList.remove('dim');
+    busy = false; sheet.classList.remove('dim'); $('shoot').disabled = false; placeShoot();
     if (guide.className === 'busy') guide.className = '';
   }
 }
@@ -218,8 +224,9 @@ function render(res) {
   const rd = res.read || {};
   const readLine = [rd.psa_number, rd.name || rd.product, rd.tag_number].filter(Boolean).join(' ');
   if (!res.found) {
-    setStatus('カードが読めません。ラベルを枠に入れて止めてください');
+    setStatus('カードが読めません。ラベルを枠に入れて「読み取る」');
     guide.className = '';
+    lastSent = null;
     return;
   }
   const list = res.candidates || [];
@@ -259,7 +266,12 @@ function render(res) {
   sheet.innerHTML = h;
 }
 
-$('again').onclick = () => { lastSent = null; stillCount = STILL_TICKS; if (!busy && video.videoWidth) scan(sample()); };
+const shootNow = () => { if (!busy && video.videoWidth) scan(sample()); };
+$('again').onclick = shootNow;
+$('shoot').onclick = shootNow;
+// ボタンは結果の欄のすぐ上に置く（欄の高さが変わるたびに付け直す）
+function placeShoot() { document.documentElement.style.setProperty('--sheet-h', sheet.offsetHeight + 'px'); }
+new ResizeObserver(placeShoot).observe(sheet);
 $('torch').onclick = async () => {
   torchOn = !torchOn;
   try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) {}
