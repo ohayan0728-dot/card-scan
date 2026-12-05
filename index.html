@@ -95,8 +95,8 @@ const video = $('cam'), guide = $('guide'), sheet = $('sheet'), statusEl = $('st
 // 動きの見張り：小さく縮めた白黒の絵を前の絵と比べる
 const SW = 40, SH = 64;                 // 見張り用の大きさ（枠と同じ縦長）
 const STILL = 7, CHANGED = 16;          // 止まった／前に読んだ絵から変わった、のしきい値（0〜255の平均差）
-const STILL_TICKS = 3, TICK_MS = 220;   // 約0.7秒止まったら読む
-const SEND_LONG = 1100;                 // 送る画像の長い辺
+const STILL_TICKS = 2, TICK_MS = 150;   // 約0.3秒止まったら読む
+const SEND_LONG = 800;                  // 送る画像の長い辺（800でもラベルは読めた。軽いほど速い）
 
 let token = localStorage.getItem('scanToken') || '';
 let busy = false, prev = null, lastSent = null, stillCount = 0, track = null, torchOn = false, wake = null;
@@ -120,6 +120,8 @@ async function post(body) {
 }
 
 function setStatus(s) { statusEl.textContent = s; }
+// 在庫をサーバーに先読みさせておく（読むたびにスプシを開くと1秒以上かかるため。サーバーは60秒覚えている）
+function warm() { post({ token, action: 'warm' }).catch(() => {}); }
 
 async function startCamera() {
   try {
@@ -137,6 +139,7 @@ async function startCamera() {
     } catch (e) {}
     setStatus('枠にカードを入れてください');
     keepAwake();
+    warm(); setInterval(() => { if (!document.hidden) warm(); }, 50000);
     setInterval(tick, TICK_MS);
   } catch (e) {
     setStatus('カメラが使えません');
@@ -190,7 +193,7 @@ async function scan(cur) {
     const r = guideRect(0.08), k = Math.min(1, SEND_LONG / Math.max(r.w, r.h));
     const c = document.createElement('canvas'); c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
     c.getContext('2d').drawImage(video, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
-    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
     const res = await post({ token, image: b64 });
     if (!res.ok) {
       if (/合言葉/.test(res.error || '')) { localStorage.removeItem('scanToken'); showLogin('合言葉が変わりました。入れ直してください'); return; }
