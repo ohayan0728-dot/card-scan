@@ -1,5 +1,5 @@
 // 画面のファイルだけ持っておく（読み取りは電波が要る）。中身を変えたら CACHE の番号を上げる
-const CACHE = 'card-scan-v5';
+const CACHE = 'card-scan-v6';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
