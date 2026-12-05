@@ -96,7 +96,7 @@ const video = $('cam'), guide = $('guide'), sheet = $('sheet'), statusEl = $('st
 const SW = 40, SH = 64;                 // 見張り用の大きさ（枠と同じ縦長）
 const STILL = 7, CHANGED = 16;          // 止まった／前に読んだ絵から変わった、のしきい値（0〜255の平均差）
 const STILL_TICKS = 2, TICK_MS = 150;   // 約0.3秒止まったら読む
-const SEND_LONG = 800;                  // 送る画像の長い辺（800でもラベルは読めた。軽いほど速い）
+const SEND_LONG = 1000;                 // 送る画像の長い辺（800だとラベルの読み間違いが増えた。1000で10枚中10枚）
 
 let token = localStorage.getItem('scanToken') || '';
 let busy = false, prev = null, lastSent = null, stillCount = 0, track = null, torchOn = false, wake = null;
