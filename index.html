@@ -225,8 +225,7 @@ function render(res) {
   const readLine = [rd.psa_number, rd.name || rd.product, rd.tag_number].filter(Boolean).join(' ');
   if (!res.found) {
     setStatus('カードが読めません。ラベルを枠に入れて「読み取る」');
-    guide.className = '';
-    lastSent = null;
+    guide.className = '';   // 同じ絵のまま自動で読み直すと空振りを延々繰り返して料金がかかるので、ここはボタン任せ
     return;
   }
   const list = res.candidates || [];
